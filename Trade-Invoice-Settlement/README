@@ -1,0 +1,244 @@
+# Global Trade Invoice Token (GTIT)
+A SIP-010 compliant fungible token smart contract for tokenizing and managing trade invoices on the Stacks blockchain.
+
+## Overview
+The Global Trade Invoice Token enables businesses to create, manage, and settle trade invoices using blockchain technology. This smart contract provides a transparent, immutable, and efficient way to handle invoice financing and payments.
+
+## Features
+- **SIP-010 Compliant**: Fully compatible with the Stacks token standard
+- **Invoice Management**: Create, track, and pay invoices on-chain
+- **Token Operations**: Mint, burn, and transfer tokens
+- **Operator Support**: Approve third parties to manage tokens on your behalf
+- **Comprehensive Validation**: All inputs are validated to prevent errors and attacks
+
+## Token Details
+- **Name**: Global Trade Invoice Token
+- **Symbol**: GTIT
+- **Decimals**: 6
+- **Standard**: SIP-010
+
+## Contract Functions
+### SIP-010 Standard Functions
+
+#### `get-name`
+Returns the token name.
+```clarity
+(get-name)
+```
+
+#### `get-symbol`
+Returns the token symbol.
+```clarity
+(get-symbol)
+```
+
+#### `get-decimals`
+Returns the number of decimals.
+```clarity
+(get-decimals)
+```
+
+#### `get-balance`
+Returns the token balance of an account.
+```clarity
+(get-balance principal)
+```
+
+#### `get-total-supply`
+Returns the total supply of tokens.
+```clarity
+(get-total-supply)
+```
+
+#### `get-token-uri`
+Returns the token metadata URI.
+```clarity
+(get-token-uri)
+```
+
+#### `transfer`
+Transfer tokens from sender to recipient.
+```clarity
+(transfer amount sender recipient memo)
+```
+- **Parameters**:
+  - `amount`: Number of tokens to transfer (must be > 0)
+  - `sender`: Principal sending tokens
+  - `recipient`: Principal receiving tokens (cannot be same as sender)
+  - `memo`: Optional memo (buffer of max 34 bytes)
+- **Authorization**: Must be called by sender or contract-caller must be sender
+
+### Invoice Management
+#### `create-invoice`
+Create a new invoice.
+```clarity
+(create-invoice buyer amount due-date description)
+```
+- **Parameters**:
+  - `buyer`: Principal who will pay the invoice
+  - `amount`: Invoice amount in tokens (must be > 0)
+  - `due-date`: Block height when payment is due (must be in future)
+  - `description`: Invoice description (must not be empty, max 256 chars)
+- **Returns**: Invoice ID (uint)
+- **Validation**:
+  - Amount must be greater than 0
+  - Buyer cannot be the issuer
+  - Due date must be in the future
+  - Description must not be empty
+
+#### `get-invoice`
+Retrieve invoice details by ID.
+```clarity
+(get-invoice invoice-id)
+```
+- **Returns**: Invoice object containing:
+  - `issuer`: Invoice creator
+  - `buyer`: Invoice recipient
+  - `amount`: Payment amount
+  - `due-date`: Due block height
+  - `paid`: Payment status (boolean)
+  - `paid-at`: Block height when paid (optional)
+  - `description`: Invoice description
+
+#### `pay-invoice`
+Pay an existing invoice.
+```clarity
+(pay-invoice invoice-id)
+```
+- **Parameters**:
+  - `invoice-id`: ID of the invoice to pay
+- **Authorization**: Must be called by the invoice buyer
+- **Requirements**:
+  - Invoice must exist
+  - Invoice must not already be paid
+  - Caller must have sufficient token balance
+- **Effect**: Transfers tokens from buyer to issuer and marks invoice as paid
+
+#### `get-invoice-count`
+Get the total number of invoices created.
+```clarity
+(get-invoice-count)
+```
+
+#### `is-invoice-paid`
+Check if an invoice has been paid.
+```clarity
+(is-invoice-paid invoice-id)
+```
+
+### Token Management
+#### `mint`
+Mint new tokens (owner only).
+```clarity
+(mint amount recipient)
+```
+- **Parameters**:
+  - `amount`: Number of tokens to mint (must be > 0)
+  - `recipient`: Principal receiving the tokens
+- **Authorization**: Only contract owner
+- **Validation**: Recipient cannot be the contract owner
+
+#### `burn`
+Burn tokens from your balance.
+```clarity
+(burn amount)
+```
+- **Parameters**:
+  - `amount`: Number of tokens to burn (must be > 0)
+- **Requirements**: Caller must have sufficient balance
+
+### Operator Management
+#### `set-approved-operator`
+Approve or revoke an operator to manage your tokens.
+```clarity
+(set-approved-operator operator approved)
+```
+- **Parameters**:
+  - `operator`: Principal to approve/revoke
+  - `approved`: Boolean (true to approve, false to revoke)
+- **Validation**: Operator cannot be yourself
+
+#### `is-approved-operator`
+Check if an operator is approved.
+```clarity
+(is-approved-operator owner operator)
+```
+
+#### `transfer-from`
+Transfer tokens on behalf of an owner (requires operator approval).
+```clarity
+(transfer-from amount owner recipient memo)
+```
+- **Requirements**: Caller must be an approved operator for the owner
+
+### Administrative Functions
+#### `set-token-uri`
+Set the token metadata URI (owner only).
+```clarity
+(set-token-uri new-uri)
+```
+- **Authorization**: Only contract owner
+- **Validation**: URI must not be empty
+
+#### `get-user-balance`
+Get the token balance of a user.
+```clarity
+(get-user-balance user)
+```
+
+## Error Codes
+| Code | Constant | Description |
+|------|----------|-------------|
+| u100 | `err-owner-only` | Function can only be called by contract owner |
+| u101 | `err-not-token-owner` | Caller is not the token owner |
+| u102 | `err-insufficient-balance` | Insufficient token balance |
+| u103 | `err-invalid-amount` | Invalid amount (must be > 0) |
+| u104 | `err-invoice-exists` | Invoice already exists |
+| u105 | `err-invoice-not-found` | Invoice not found |
+| u106 | `err-invoice-paid` | Invoice already paid |
+| u107 | `err-unauthorized` | Unauthorized action |
+| u108 | `err-invalid-recipient` | Invalid recipient |
+| u109 | `err-invalid-due-date` | Invalid due date (must be in future) |
+| u110 | `err-invalid-description` | Invalid description (cannot be empty) |
+| u111 | `err-invalid-invoice-id` | Invalid invoice ID |
+| u112 | `err-invalid-uri` | Invalid URI (cannot be empty) |
+
+## Usage Example
+### Creating and Paying an Invoice
+
+```clarity
+;; 1. Contract owner mints tokens to buyer
+(contract-call? .invoice-tokenization mint u1000000 'ST1BUYER...)
+
+;; 2. Seller creates an invoice
+(contract-call? .invoice-tokenization create-invoice 
+  'ST1BUYER...
+  u500000 
+  u1000 
+  u"Payment for 100 units of Product X")
+
+;; 3. Buyer pays the invoice
+(contract-call? .invoice-tokenization pay-invoice u1)
+```
+### Operator Management
+```clarity
+;; Approve an operator
+(contract-call? .invoice-tokenization set-approved-operator 
+  'ST1OPERATOR... 
+  true)
+
+;; Operator transfers tokens on behalf of owner
+(contract-call? .invoice-tokenization transfer-from 
+  u100000 
+  'ST1OWNER... 
+  'ST1RECIPIENT... 
+  none)
+```
+
+## Security Features
+
+1. **Input Validation**: All user inputs are validated before processing
+2. **Authorization Checks**: Functions verify caller permissions
+3. **Balance Verification**: Ensures sufficient funds before transfers
+4. **State Validation**: Prevents duplicate payments and invalid state transitions
+5. **Reentrancy Protection**: Uses Clarity's built-in protections
